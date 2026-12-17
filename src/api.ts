@@ -89,7 +89,10 @@ export async function sendChatMessageStream(
   conversationId: string,
   message: string,
   context: ChatContextPayload | undefined,
-  onDelta: (chunk: string) => void
+  callbacks: {
+    onCorrection?: (correction: CorrectionData) => void;
+    onDelta: (chunk: string) => void;
+  }
 ): Promise<ChatTurnResponse> {
   const res = await fetch('/api/chat/stream', {
     method: 'POST',
@@ -128,8 +131,10 @@ export async function sendChatMessageStream(
       if (!jsonStr) continue;
 
       const parsed = JSON.parse(jsonStr);
-      if (parsed.type === 'delta' && parsed.text) {
-        onDelta(parsed.text);
+      if (parsed.type === 'correction' && parsed.correction) {
+        callbacks.onCorrection?.(parsed.correction as CorrectionData);
+      } else if (parsed.type === 'delta' && parsed.text) {
+        callbacks.onDelta(parsed.text);
       } else if (parsed.type === 'done' && parsed.payload) {
         finalPayload = parsed.payload as ChatTurnResponse;
       } else if (parsed.type === 'error') {

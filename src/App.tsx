@@ -200,34 +200,49 @@ export const App: React.FC = () => {
           title: prevConversation.title,
           history: prevConversation.messages.slice(-8),
         },
-        (chunk) => {
-          streamedText += chunk;
-          setActiveConversation((curr) => {
-            if (!curr || curr.id !== prevConversation.id) return curr;
-            const hasAi = curr.messages.some((m) => m.id === optimisticAiId);
-            if (!hasAi) {
+        {
+          onCorrection: (earlyCorrection) => {
+            setActiveConversation((curr) => {
+              if (!curr || curr.id !== prevConversation.id) return curr;
               return {
                 ...curr,
-                messages: [
-                  ...curr.messages,
-                  {
-                    id: optimisticAiId,
-                    conversationId: curr.id,
-                    role: 'assistant',
-                    content: streamedText,
-                    correction: null,
-                    createdAt: new Date().toISOString(),
-                  },
-                ],
+                messages: curr.messages.map((m) =>
+                  m.id === optimisticUserId
+                    ? { ...m, correction: earlyCorrection }
+                    : m
+                ),
               };
-            }
-            return {
-              ...curr,
-              messages: curr.messages.map((m) =>
-                m.id === optimisticAiId ? { ...m, content: streamedText } : m
-              ),
-            };
-          });
+            });
+          },
+          onDelta: (chunk) => {
+            streamedText += chunk;
+            setActiveConversation((curr) => {
+              if (!curr || curr.id !== prevConversation.id) return curr;
+              const hasAi = curr.messages.some((m) => m.id === optimisticAiId);
+              if (!hasAi) {
+                return {
+                  ...curr,
+                  messages: [
+                    ...curr.messages,
+                    {
+                      id: optimisticAiId,
+                      conversationId: curr.id,
+                      role: 'assistant',
+                      content: streamedText,
+                      correction: null,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ],
+                };
+              }
+              return {
+                ...curr,
+                messages: curr.messages.map((m) =>
+                  m.id === optimisticAiId ? { ...m, content: streamedText } : m
+                ),
+              };
+            });
+          },
         }
       );
 

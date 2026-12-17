@@ -257,6 +257,9 @@ app.post('/api/chat/stream', async (req, res) => {
       userMessage: cleanMessage,
       conversation,
       settings,
+      onCorrectionReady: (correction) => {
+        writeEvent({ type: 'correction', correction });
+      },
       onReplyDelta: (chunk) => {
         writeEvent({ type: 'delta', text: chunk });
       },

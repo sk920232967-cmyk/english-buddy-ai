@@ -101,15 +101,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     [conversation.messages]
   );
 
+  const latestCorrectionMsgId =
+    userMessagesWithCorrections.length > 0
+      ? userMessagesWithCorrections[userMessagesWithCorrections.length - 1].id
+      : null;
+
   useEffect(() => {
-    if (userMessagesWithCorrections.length > 0) {
-      const latest =
-        userMessagesWithCorrections[userMessagesWithCorrections.length - 1];
-      setSelectedCorrectionMsgId(latest.id);
-    } else {
-      setSelectedCorrectionMsgId(null);
-    }
-  }, [conversation.id, userMessagesWithCorrections.length]);
+    setSelectedCorrectionMsgId(latestCorrectionMsgId);
+  }, [conversation.id, latestCorrectionMsgId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

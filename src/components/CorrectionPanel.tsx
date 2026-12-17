@@ -83,7 +83,7 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
       aria-label="Grammar Correction"
       className="grammar-correction-card p-4 mt-2 shrink-0"
     >
-      <div key={activeMessage?.id} className="space-y-3 animate-appear">
+      <div key={`${currentIndex}-${correction.originalSentence}`} className="space-y-3 animate-appear">
         {/* Top Row: Title + Turn Switcher + Corrected! Badge */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">

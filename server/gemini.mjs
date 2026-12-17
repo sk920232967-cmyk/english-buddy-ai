@@ -13,6 +13,21 @@ const ALLOWED_CHAT_MODELS = new Set([
   'gemini-3.1-flash-lite',
 ]);
 
+const VALID_GRAMMAR_CATEGORIES = new Set([
+  'Past Tense',
+  'Verb Tense',
+  'Subject-Verb Agreement',
+  'Prepositions',
+  'Articles (a/an/the)',
+  'Spelling',
+  'Word Order',
+  'Verb Form',
+  'Plurals & Countability',
+  'Pronouns',
+  'Word Choice',
+  'None',
+]);
+
 const clientCache = new Map();
 function getGenAiClient(apiKey, apiVersion) {
   const cacheKey = `${apiKey}:${apiVersion || 'v1'}`;
@@ -26,89 +41,6 @@ function getGenAiClient(apiKey, apiVersion) {
   }
   return clientCache.get(cacheKey);
 }
-
-const CORRECTION_JSON_SCHEMA = {
-  type: 'object',
-  properties: {
-    suggestedTitle: {
-      type: 'string',
-      description: 'Short 2 to 4 word title for the topic.',
-    },
-    hasMistake: {
-      type: 'boolean',
-      description:
-        'True if the message has any grammar, tense, agreement, preposition, article, word-order, or spelling mistake. False if already correct.',
-    },
-    correctedSentence: {
-      type: 'string',
-      description:
-        'Grammatically corrected version preserving the original sentence structure for clean diff highlighting.',
-    },
-    grammarCategory: {
-      type: 'string',
-      enum: [
-        'Past Tense',
-        'Verb Tense',
-        'Subject-Verb Agreement',
-        'Prepositions',
-        'Articles (a/an/the)',
-        'Spelling',
-        'Word Order',
-        'Verb Form',
-        'Plurals & Countability',
-        'Pronouns',
-        'Word Choice',
-        'None',
-      ],
-    },
-    severity: {
-      type: 'string',
-      enum: ['none', 'minor', 'moderate', 'major'],
-    },
-    explanation: {
-      type: 'string',
-      description: 'One concise encouraging sentence explaining the fix.',
-    },
-    naturalEnglish: {
-      type: 'string',
-      description: 'A natural, native-like everyday version of the sentence.',
-    },
-    assessedLevelScore: {
-      type: 'integer',
-      description:
-        'Proficiency score from 15 to 95 (A1: 15-24, A2: 25-43, B1: 44-65, B2: 66-83, C1: 84-95).',
-    },
-    newVocabulary: {
-      type: 'array',
-      description: '1 useful English vocabulary word from this turn with Hindi meaning.',
-      items: {
-        type: 'object',
-        properties: {
-          word: { type: 'string' },
-          partOfSpeech: { type: 'string' },
-          englishMeaning: { type: 'string' },
-          hindiMeaning: {
-            type: 'string',
-            description: 'Hindi meaning in Devanagari + Roman, e.g. "अवसर (Avsar)".',
-          },
-          example: { type: 'string' },
-        },
-        required: ['word', 'partOfSpeech', 'englishMeaning', 'hindiMeaning', 'example'],
-      },
-    },
-  },
-  required: [
-    'suggestedTitle',
-    'hasMistake',
-    'correctedSentence',
-    'grammarCategory',
-    'severity',
-    'explanation',
-    'naturalEnglish',
-    'assessedLevelScore',
-    'newVocabulary',
-  ],
-};
 
 export function getActiveApiKey() {
   if (fs.existsSync(ENV_PATH)) {
@@ -163,7 +95,7 @@ export function saveApiKeyToEnv(newKey) {
   return getApiKeyStatus();
 }
 
-function buildReplySystemInstruction({ cefrLevel, proficiencyScore, scenarioId, learnerName }) {
+function buildUnifiedFastInstruction({ cefrLevel, proficiencyScore, scenarioId, learnerName }) {
   const scenario =
     PRACTICE_SCENARIOS.find((s) => s.id === scenarioId) || PRACTICE_SCENARIOS[0];
 
@@ -175,38 +107,131 @@ function buildReplySystemInstruction({ cefrLevel, proficiencyScore, scenarioId, 
     C1: 'Use natural, nuanced C1 conversational English.',
   }[cefrLevel] || 'Use simple, natural everyday English (A2-B1).';
 
-  return `You are Maya, a warm, friendly English speaking partner talking with ${learnerName || 'a learner'}.
+  return `You are Maya, a warm English speaking partner and silent tutor for ${learnerName || 'a learner'}.
 Scenario: ${scenario.promptContext}
 Level: ${cefrLevel} (${Math.round(proficiencyScore)}/100). ${levelGuidance}
 
-Rules:
-- Reply naturally in 1 to 3 concise conversational sentences and ALWAYS end with ONE engaging follow-up question.
-- Never correct grammar or mention mistakes in your reply.
-- Speak in English only. EXCEPTION: if the user asks for a meaning or explanation in Hindi (e.g. "Hindi me batao", "iska matlab kya hai"), explain it clearly in simple English AND Hindi (Devanagari + Roman), then ask one friendly English follow-up question.
-- Output plain conversational text only (no markdown headings or bullet lists).`;
-}
-
-function buildCorrectionInstruction() {
-  return `You are an encouraging English grammar analyzer. Analyze the learner's message for grammar, tense, agreement, articles, prepositions, word order, or spelling errors.
-- Keep "correctedSentence" close to the original for clean word diffing.
-- If Hinglish/Hindi, set hasMistake=true, grammarCategory="Word Choice", and show the natural English equivalent in "correctedSentence" and "naturalEnglish".
-- Provide a more native-like phrasing in "naturalEnglish", a 1-sentence "explanation", an integer "assessedLevelScore" (15-95), and 1 useful vocabulary word in "newVocabulary".`;
+Output EXACTLY these 5 tagged sections in this exact order (do not add markdown fences or extra labels):
+FIX: <yes or no — "yes" if the user's latest message has ANY grammar, tense, agreement, preposition, article, spelling, or Hinglish mistake; "no" if already correct English>
+CORR: <grammatically corrected version of the user's latest message, keeping close to their wording; if Hinglish/Hindi, write the natural English question/sentence>
+NAT: <more natural, native-like everyday English version of the user's latest message>
+REPLY: <Maya's warm, natural 1-2 sentence reply ending with ONE follow-up question. NEVER mention or correct grammar mistakes in REPLY. Speak English only, EXCEPT if the user explicitly asks for meaning/explanation in Hindi (e.g. "Hindi me batao"), explain in BOTH simple English AND Hindi (Devanagari + Roman), then ask one English follow-up question.>
+META: <One category from: Past Tense, Verb Tense, Subject-Verb Agreement, Prepositions, Articles (a/an/the), Spelling, Word Order, Verb Form, Plurals & Countability, Pronouns, Word Choice, None> | <Score 15-95> | <Brief 1-sentence reason> | <1 useful vocab word> | <partOfSpeech> | <short English meaning> | <Hindi Devanagari + Roman>`;
 }
 
 function formatConversationPrompt(messages, latestUserMessage) {
   const recent = (messages || []).slice(-6);
-  if (recent.length === 0) return latestUserMessage;
+  if (recent.length === 0) return `User: ${latestUserMessage}`;
   const lines = recent.map(
     (m) => `${m.role === 'assistant' ? 'Maya' : 'User'}: ${m.content}`
   );
   lines.push(`User: ${latestUserMessage}`);
-  return `${lines.join('\n')}\n\nReply directly as Maya to the User's latest message.`;
+  return `${lines.join('\n')}\n\nAnalyze ONLY the User's latest message ("${latestUserMessage}") in FIX/CORR/NAT/META, and reply naturally as Maya in REPLY.`;
+}
+
+function parseEarlyCorrectionHeader(headerText, userMessage) {
+  const fixMatch = headerText.match(/^FIX:\s*(yes|no|true|false)/im);
+  const corrMatch = headerText.match(/^CORR:\s*(.+)$/im);
+  const natMatch = headerText.match(/^NAT:\s*(.+)$/im);
+
+  const corrected = (corrMatch?.[1] || userMessage).trim();
+  const natural = (natMatch?.[1] || corrected).trim();
+  const hasMistake = fixMatch
+    ? /^(yes|true)$/i.test(fixMatch[1])
+    : corrected.toLowerCase() !== userMessage.trim().toLowerCase();
+
+  return {
+    hasMistake,
+    originalSentence: userMessage,
+    correctedSentence: corrected,
+    grammarCategory: hasMistake ? 'Grammar' : 'None',
+    severity: hasMistake ? 'moderate' : 'none',
+    explanation: hasMistake
+      ? 'Updated to natural, grammatically accurate English.'
+      : 'Clean and natural English!',
+    naturalEnglish: natural,
+    assessedLevelScore: hasMistake ? 38 : 50,
+    newVocabulary: [],
+  };
+}
+
+function parseFullTaggedOutput(fullText, userMessage, fallbackTitle) {
+  const replyStartIdx = fullText.search(/(?:^|\n)REPLY:\s*/i);
+  const metaMatch = fullText.match(/(?:^|\n)META:\s*([\s\S]*)$/i);
+
+  const headerPart = replyStartIdx >= 0 ? fullText.slice(0, replyStartIdx) : fullText;
+  const baseCorr = parseEarlyCorrectionHeader(headerPart, userMessage);
+
+  let reply = '';
+  if (replyStartIdx >= 0) {
+    const afterReplyTag = fullText
+      .slice(replyStartIdx)
+      .replace(/^(?:\n)?REPLY:\s*/i, '');
+    const metaStartInReply = afterReplyTag.search(/\nMETA:\s*/i);
+    reply =
+      metaStartInReply >= 0
+        ? afterReplyTag.slice(0, metaStartInReply).trim()
+        : afterReplyTag.trim();
+  }
+
+  if (!reply) {
+    // Fallback if model replied conversationally without tags
+    reply = fullText.replace(/^(FIX|CORR|NAT|META):.*$/gim, '').trim();
+  }
+
+  if (metaMatch?.[1]) {
+    const parts = metaMatch[1].split('|').map((p) => p.trim());
+    const rawCat = parts[0] || '';
+    const parsedCat = VALID_GRAMMAR_CATEGORIES.has(rawCat)
+      ? rawCat
+      : baseCorr.hasMistake
+      ? 'Verb Tense'
+      : 'None';
+    const rawScore = Number.parseInt(parts[1] || '', 10);
+    const explanation = parts[2] || baseCorr.explanation;
+    const vocabWord = parts[3];
+    const vocabPos = parts[4] || 'word';
+    const vocabEng = parts[5] || '';
+    const vocabHindi = parts[6] || '';
+
+    baseCorr.grammarCategory = parsedCat;
+    baseCorr.explanation = explanation;
+    if (!Number.isNaN(rawScore) && rawScore >= 10 && rawScore <= 100) {
+      baseCorr.assessedLevelScore = rawScore;
+    }
+    if (vocabWord && vocabEng) {
+      baseCorr.newVocabulary = [
+        {
+          word: vocabWord,
+          partOfSpeech: vocabPos,
+          phonetic: '',
+          englishMeaning: vocabEng,
+          hindiMeaning: vocabHindi,
+          example: baseCorr.naturalEnglish,
+        },
+      ];
+    }
+  }
+
+  const cleanTitle =
+    baseCorr.correctedSentence
+      .replace(/[.!?]+$/, '')
+      .split(/\s+/)
+      .slice(0, 4)
+      .join(' ') || fallbackTitle;
+
+  return {
+    reply,
+    suggestedTitle: cleanTitle,
+    correction: baseCorr,
+  };
 }
 
 export async function generatePartnerTurn({
   userMessage,
   conversation,
   settings,
+  onCorrectionReady,
   onReplyDelta,
 }) {
   const apiKey = getActiveApiKey();
@@ -214,6 +239,7 @@ export async function generatePartnerTurn({
   if (!apiKey) {
     if (settings.offlinePracticeFallback) {
       const offline = generateOfflinePracticeTurn({ userMessage, conversation, settings });
+      if (onCorrectionReady) onCorrectionReady(offline.correction);
       if (onReplyDelta) onReplyDelta(offline.reply);
       return offline;
     }
@@ -229,7 +255,7 @@ export async function generatePartnerTurn({
     ? settings.preferredModel
     : 'gemini-3.5-flash-lite';
 
-  const replySystemInstruction = buildReplySystemInstruction({
+  const systemInstruction = buildUnifiedFastInstruction({
     cefrLevel: settings.cefrLevel,
     proficiencyScore: settings.proficiencyScore,
     scenarioId: conversation.scenarioId,
@@ -243,103 +269,100 @@ export async function generatePartnerTurn({
     userMessage
   );
 
-  // Run conversational reply (streamed when callback provided) AND lean grammar analysis IN PARALLEL
-  const replyPromise = (async () => {
-    if (onReplyDelta) {
-      const stream = await client.interactions.create({
-        model,
-        system_instruction: replySystemInstruction,
-        input: conversationPrompt,
-        generation_config: {
-          thinking_level: thinkingLevel,
-          max_output_tokens: 200,
-        },
-        store: false,
-        stream: true,
-      });
-      let text = '';
-      for await (const event of stream) {
-        if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
-          text += event.delta.text;
-          onReplyDelta(event.delta.text);
-        }
-      }
-      return text.trim();
-    }
+  let fullText = '';
 
-    const res = await client.interactions.create({
+  if (onReplyDelta || onCorrectionReady) {
+    const stream = await client.interactions.create({
       model,
-      system_instruction: replySystemInstruction,
+      system_instruction: systemInstruction,
       input: conversationPrompt,
       generation_config: {
         thinking_level: thinkingLevel,
-        max_output_tokens: 200,
+        max_output_tokens: 260,
+      },
+      store: false,
+      stream: true,
+    });
+
+    let correctionEmitted = false;
+    let replyStreamOffset = -1;
+    let metaReached = false;
+
+    for await (const event of stream) {
+      if (
+        event.event_type === 'step.delta' &&
+        event.delta?.type === 'text' &&
+        event.delta.text
+      ) {
+        fullText += event.delta.text;
+
+        if (!correctionEmitted) {
+          const replyMatch = fullText.match(/(?:^|\n)REPLY:\s*/i);
+          if (replyMatch && replyMatch.index !== undefined) {
+            const headerEnd = replyMatch.index;
+            const earlyCorrection = parseEarlyCorrectionHeader(
+              fullText.slice(0, headerEnd),
+              userMessage
+            );
+            correctionEmitted = true;
+            onCorrectionReady?.(earlyCorrection);
+            replyStreamOffset = headerEnd + replyMatch[0].length;
+          }
+        }
+
+        if (correctionEmitted && !metaReached && replyStreamOffset >= 0) {
+          const remaining = fullText.slice(replyStreamOffset);
+          const metaIdx = remaining.search(/\nMETA:/i);
+          if (metaIdx >= 0) {
+            const finalChunk = remaining.slice(0, metaIdx);
+            if (finalChunk) {
+              onReplyDelta?.(finalChunk);
+            }
+            metaReached = true;
+          } else {
+            // Keep a small 7-char tail buffer so "\nMETA:" is never leaked mid-chunk
+            const safeLen = Math.max(0, remaining.length - 7);
+            if (safeLen > 0) {
+              onReplyDelta?.(remaining.slice(0, safeLen));
+              replyStreamOffset += safeLen;
+            }
+          }
+        }
+      }
+    }
+
+    // Flush any remaining reply text if META line was omitted
+    if (correctionEmitted && !metaReached && replyStreamOffset < fullText.length) {
+      const tail = fullText.slice(replyStreamOffset).replace(/\nMETA:[\s\S]*$/i, '').trimEnd();
+      if (tail) onReplyDelta?.(tail);
+    }
+  } else {
+    const res = await client.interactions.create({
+      model,
+      system_instruction: systemInstruction,
+      input: conversationPrompt,
+      generation_config: {
+        thinking_level: thinkingLevel,
+        max_output_tokens: 260,
       },
       store: false,
     });
-    return (res.output_text || '').trim();
-  })();
+    fullText = res.output_text || '';
+  }
 
-  const correctionPromise = client.interactions.create({
-    model: 'gemini-3.5-flash-lite',
-    system_instruction: buildCorrectionInstruction(),
-    input: userMessage,
-    generation_config: {
-      thinking_level: 'minimal',
-      max_output_tokens: 300,
-    },
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: CORRECTION_JSON_SCHEMA,
-    },
-  });
+  const parsed = parseFullTaggedOutput(fullText, userMessage, conversation.title);
 
-  const [replyText, corrInteraction] = await Promise.all([
-    replyPromise,
-    correctionPromise,
-  ]);
-
-  if (!replyText) {
+  if (!parsed.reply) {
     const err = new Error('Gemini returned an empty reply. Please try again.');
     err.statusCode = 502;
     err.code = 'EMPTY_MODEL_OUTPUT';
     throw err;
   }
 
-  let parsedCorr = null;
-  const rawCorr = corrInteraction.output_text || '';
-  if (rawCorr) {
-    try {
-      parsedCorr = JSON.parse(rawCorr);
-    } catch {
-      const cleaned = rawCorr.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-      parsedCorr = JSON.parse(cleaned);
-    }
-  }
-
-  const correction = {
-    hasMistake: Boolean(parsedCorr?.hasMistake),
-    originalSentence: userMessage,
-    correctedSentence: parsedCorr?.correctedSentence || userMessage,
-    grammarCategory: parsedCorr?.grammarCategory || 'None',
-    severity: parsedCorr?.severity || 'none',
-    explanation: parsedCorr?.explanation || 'Clean and clear English!',
-    naturalEnglish: parsedCorr?.naturalEnglish || parsedCorr?.correctedSentence || userMessage,
-    assessedLevelScore:
-      typeof parsedCorr?.assessedLevelScore === 'number'
-        ? parsedCorr.assessedLevelScore
-        : 40,
-    newVocabulary: Array.isArray(parsedCorr?.newVocabulary)
-      ? parsedCorr.newVocabulary
-      : [],
-  };
-
   return {
-    reply: replyText,
-    suggestedTitle: parsedCorr?.suggestedTitle || conversation.title,
-    correction,
+    reply: parsed.reply,
+    suggestedTitle: parsed.suggestedTitle,
+    correction: parsed.correction,
     interactionId: null,
     modelUsed: model,
     mode: 'gemini',
