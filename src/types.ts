@@ -11,8 +11,10 @@ export interface VocabularySuggestion {
 
 export interface HelpingVerbTranslation {
   verb: string;
+  matchedText?: string;
   usage: string;
   hindiMeaning: string;
+  explanation?: string;
 }
 
 export interface CorrectionData {
@@ -26,6 +28,8 @@ export interface CorrectionData {
   assessedLevelScore?: number;
   newVocabulary: VocabularySuggestion[];
   helpingVerbs?: HelpingVerbTranslation[];
+  fullHindiTranslation?: string;
+  helpingVerbGrammarSummary?: string;
 }
 
 export interface ChatMessage {

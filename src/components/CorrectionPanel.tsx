@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, CorrectionData } from '../types';
 import { computeSentenceDiff } from '../utils/wordDiff';
-import { extractHelpingVerbs } from '../utils/helpingVerbs';
+import { analyzeHelpingVerbs } from '../utils/helpingVerbs';
 import { DiffSentence } from './ui/Primitives';
 
 interface CorrectionPanelProps {
@@ -66,14 +66,18 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
     );
   }, [correction]);
 
-  const helpingVerbsList = useMemo(() => {
-    if (!correction) return [];
-    if (correction.helpingVerbs && correction.helpingVerbs.length > 0) {
-      return correction.helpingVerbs;
+  const helpingAnalysis = useMemo(() => {
+    if (!correction) {
+      return {
+        helpingVerbs: [],
+        highlightedTokens: [],
+        grammarExplanation: '',
+      };
     }
-    return extractHelpingVerbs(
+    return analyzeHelpingVerbs(
       correction.originalSentence,
-      correction.correctedSentence
+      correction.helpingVerbs,
+      correction.helpingVerbGrammarSummary
     );
   }, [correction]);
 
@@ -287,25 +291,41 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
             </div>
           </div>
 
-          {/* Col 4: Helping Verbs (Hindi Translation) */}
+          {/* Col 4: Helping Verbs (Hindi Translation — all detected verbs) */}
           <div className="space-y-1 lg:pl-3">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-              <Languages className="w-3.5 h-3.5 text-[#20c997]" />
-              <span>Helping Verbs</span>
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                <Languages className="w-3.5 h-3.5 text-[#20c997]" />
+                <span>Helping Verbs</span>
+              </div>
+              {helpingAnalysis.helpingVerbs.length > 0 ? (
+                <span className="font-mono-code text-[10px] px-1.5 py-0.2 rounded bg-[#20c997]/15 text-[#34d399]">
+                  {helpingAnalysis.helpingVerbs.length}
+                </span>
+              ) : null}
             </div>
-            <div className="space-y-0.5 text-xs text-[var(--text-secondary)]">
-              {helpingVerbsList.slice(0, 2).map((hv, i) => (
-                <div key={`${hv.verb}-${i}`} className="truncate">
-                  <span className="font-semibold text-[#34d399]">
-                    {hv.verb}
-                  </span>
-                  <span className="hindi-text text-[var(--text-muted)]">
-                    {' '}
-                    ({formatCompactHindi(hv.hindiMeaning)})
-                  </span>
-                </div>
-              ))}
-            </div>
+            {helpingAnalysis.helpingVerbs.length === 0 ? (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                No helping verb used
+              </p>
+            ) : (
+              <div className="space-y-0.5 text-xs text-[var(--text-secondary)] max-h-14 overflow-y-auto pr-1">
+                {helpingAnalysis.helpingVerbs.map((hv, i) => (
+                  <div key={`${hv.verb}-${i}`} className="truncate">
+                    <span className="text-[10.5px] text-[var(--text-muted)] mr-1">
+                      {i + 1}.
+                    </span>
+                    <span className="font-semibold text-[#34d399]">
+                      {hv.verb}
+                    </span>
+                    <span className="hindi-text text-[var(--text-muted)]">
+                      {' '}
+                      – {formatCompactHindi(hv.hindiMeaning)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -337,24 +357,93 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
                   {correction.grammarCategory}
                 </span>
               </div>
-              {helpingVerbsList.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {helpingVerbsList.map((hv, idx) => (
-                    <div
-                      key={`${hv.verb}-detail-${idx}`}
-                      className="rounded-lg px-2.5 py-1.5 bg-[var(--correction-box-bg)] border border-[var(--border-subtle)] text-xs flex items-center gap-2"
-                    >
-                      <span className="font-bold text-[#34d399]">{hv.verb}</span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        ({hv.usage})
-                      </span>
-                      <span className="hindi-text text-[var(--text-primary)] font-medium">
-                        → {hv.hindiMeaning}
-                      </span>
-                    </div>
-                  ))}
+              {/* Full Helping Verb Translator Breakdown */}
+              <div className="rounded-xl p-3 bg-[var(--correction-box-bg)] border border-[var(--border-subtle)] space-y-2 text-xs">
+                <div className="font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Languages className="w-3.5 h-3.5 text-[#20c997]" />
+                  <span>Helping Verb Analyzer</span>
                 </div>
-              ) : null}
+
+                <div>
+                  <span className="font-semibold text-[var(--text-muted)]">
+                    Original Sentence:{' '}
+                  </span>
+                  <span className="text-[var(--text-primary)] leading-relaxed">
+                    {helpingAnalysis.highlightedTokens.map((tok, idx) => (
+                      <React.Fragment key={idx}>
+                        {idx > 0 ? ' ' : ''}
+                        {tok.isHelpingVerb ? (
+                          <span className="px-1.5 py-0.5 rounded bg-[#20c997]/20 text-[#34d399] font-semibold border border-[#20c997]/35">
+                            {tok.text}
+                          </span>
+                        ) : (
+                          <span>{tok.text}</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="font-semibold text-[var(--text-muted)] mb-1">
+                    Detected Helping Verbs ({helpingAnalysis.helpingVerbs.length}):
+                  </div>
+                  {helpingAnalysis.helpingVerbs.length === 0 ? (
+                    <p className="text-[var(--text-secondary)]">
+                      None (this sentence uses only a main verb).
+                    </p>
+                  ) : (
+                    <ol className="space-y-1 pl-1">
+                      {helpingAnalysis.helpingVerbs.map((hv, idx) => (
+                        <li
+                          key={`${hv.verb}-detail-${idx}`}
+                          className="flex flex-wrap items-baseline gap-1.5"
+                        >
+                          <span className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                            {idx + 1}.
+                          </span>
+                          <span className="font-bold text-[#34d399] capitalize">
+                            {hv.verb}
+                          </span>
+                          {hv.matchedText &&
+                          hv.matchedText.toLowerCase() !== hv.verb.toLowerCase() ? (
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              (“{hv.matchedText}”)
+                            </span>
+                          ) : null}
+                          <span className="text-[var(--text-muted)]">–</span>
+                          <span className="hindi-text font-medium text-[var(--text-primary)]">
+                            {hv.hindiMeaning}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            ({hv.usage})
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+
+                {correction.fullHindiTranslation ? (
+                  <div>
+                    <span className="font-semibold text-[var(--text-muted)]">
+                      Full Hindi Translation:{' '}
+                    </span>
+                    <span className="hindi-text text-[var(--text-primary)] font-medium">
+                      {correction.fullHindiTranslation}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div>
+                  <span className="font-semibold text-[var(--text-muted)]">
+                    Grammar Explanation:{' '}
+                  </span>
+                  <span className="text-[var(--text-secondary)] leading-relaxed">
+                    {helpingAnalysis.grammarExplanation}
+                  </span>
+                </div>
+              </div>
               {correction.newVocabulary &&
               correction.newVocabulary.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

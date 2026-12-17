@@ -109,22 +109,37 @@ const TURN_JSON_SCHEMA = {
         helpingVerbs: {
           type: 'array',
           description:
-            '1 to 3 helping/auxiliary/modal verbs relevant to the sentence (e.g. did, do, does, is, am, are, was, were, have, has, had, will, can, should) with their tense/usage and Hindi translation.',
+            'ALL helping/auxiliary/modal verbs acting as helpers in the user message, scanned word by word from start to end without skipping any. Include primary auxiliaries (is, am, are, was, were, be, being, been, has, have, had, do, does, did) and modal auxiliaries (can, could, may, might, shall, should, will, would, must, ought to, need, dare, used to), including contractions (I\'m, don\'t, won\'t, etc.). Differentiate helping verbs from main verbs (do NOT include main verbs like "I have a car" or "She does homework").',
           items: {
             type: 'object',
             properties: {
-              verb: { type: 'string' },
+              verb: { type: 'string', description: 'Base helping verb (e.g. "have", "been", "will", "do").' },
+              matchedText: { type: 'string', description: 'Exact token or contraction from the user sentence (e.g. "I\'m", "don\'t", "have", "been").' },
               usage: {
                 type: 'string',
-                description: 'Short tense/grammar label, e.g. "Past simple" or "Present (with I)".',
+                description: 'Grammatical role and tense (e.g. "Present perfect continuous", "Question structure").',
               },
               hindiMeaning: {
                 type: 'string',
-                description: 'Clear Hindi translation in Devanagari, e.g. "किया / था" or "हूँ".',
+                description: 'Contextual Hindi translation in Devanagari (e.g. "चुका हूँ / रहा", "क्या (प्रश्नवाचक संरचना)", "गा / गी").',
+              },
+              explanation: {
+                type: 'string',
+                description: 'Short explanation of why this helping verb is used in this sentence.',
               },
             },
-            required: ['verb', 'usage', 'hindiMeaning'],
+            required: ['verb', 'usage', 'hindiMeaning', 'explanation'],
           },
+        },
+        fullHindiTranslation: {
+          type: 'string',
+          description:
+            'Complete, natural Hindi translation (in Devanagari) of the full English sentence or paragraph.',
+        },
+        helpingVerbGrammarSummary: {
+          type: 'string',
+          description:
+            'Clear explanation in simple English explaining why each detected helping verb is used in the sentence.',
         },
       },
       required: [
@@ -138,6 +153,8 @@ const TURN_JSON_SCHEMA = {
         'assessedLevelScore',
         'newVocabulary',
         'helpingVerbs',
+        'fullHindiTranslation',
+        'helpingVerbGrammarSummary',
       ],
     },
   },
@@ -235,7 +252,11 @@ CRITICAL DUAL-RESPONSIBILITY RULES:
    - If there is ANY mistake in an English sentence, set "hasMistake": true, provide the accurate "correctedSentence" (keeping close to their sentence so word-by-word diffs highlight cleanly), categorize it in "grammarCategory", explain the mistake briefly in simple English in "explanation", and provide a native-sounding version in "naturalEnglish".
    - If the user's English is already grammatically correct and natural, set "hasMistake": false, "grammarCategory": "None", "severity": "none", praise them warmly in "explanation", and still offer an alternative native expression in "naturalEnglish".
    - Always include 2-3 useful words in "newVocabulary" with simple English definitions and accurate Hindi meanings (Devanagari + Roman Hindi transliteration).
-   - Always include 1-3 helping/auxiliary/modal verbs in "helpingVerbs" (such as did, do, does, is, am, are, was, were, has, have, had, will, can, should) from the user's or corrected sentence (or the key tense helper like "did" for past tense) with their Hindi translation.`;
+   - HELPING VERB ANALYZER ("helpingVerbs", "fullHindiTranslation", "helpingVerbGrammarSummary"):
+     * Scan the user's entire message word by word and detect EVERY helping/auxiliary/modal verb wherever it appears (start, middle, or end; in questions, negatives, contractions, and long paragraphs). Never stop after finding the first helping verb.
+     * Differentiate helping verbs from main verbs: do NOT list "have", "do", or "be" when used as a main verb (e.g. "I have a car" -> main verb; "I have been working" -> "have" and "been" are both helping verbs).
+     * Translate each detected helping verb into Hindi according to its exact grammatical context (e.g., "Do you know what I am doing?" -> Do = क्या (question structure), Am = रहा हूँ; "She will be studying" -> Will = गा / गी, Be = रहा).
+     * Provide the complete natural Hindi translation of the entire message in "fullHindiTranslation" and explain why each helping verb is used in "helpingVerbGrammarSummary".`;
 }
 
 function formatConversationHistoryFallback(messages, latestUserMessage) {
