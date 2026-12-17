@@ -508,8 +508,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               );
             })}
 
-            {/* AI Typing Bubble */}
-            {isSending ? (
+            {/* AI Typing Bubble (shown until first streaming chunk arrives) */}
+            {isSending &&
+            !conversation.messages.some((m) => m.id.startsWith('temp-ai-')) ? (
               <div className="flex items-center gap-3 animate-appear">
                 <PartnerAvatar size={42} />
                 <div

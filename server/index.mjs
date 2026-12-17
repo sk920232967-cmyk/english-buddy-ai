@@ -225,6 +225,96 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
+// Streaming Chat + Parallel Live Grammar Correction (SSE)
+app.post('/api/chat/stream', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const writeEvent = (payload) => {
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  try {
+    const { conversationId, message, scenarioId, title, history } = req.body || {};
+    if (!conversationId || !message || !String(message).trim()) {
+      writeEvent({ type: 'error', error: 'Please enter a message to send.', code: 'BAD_REQUEST' });
+      return res.end();
+    }
+
+    const cleanMessage = String(message).trim();
+    const conversation = ensureConversationExists({
+      conversationId,
+      scenarioId,
+      title,
+      history,
+    });
+
+    const settings = getSettings();
+    const aiTurn = await generatePartnerTurn({
+      userMessage: cleanMessage,
+      conversation,
+      settings,
+      onReplyDelta: (chunk) => {
+        writeEvent({ type: 'delta', text: chunk });
+      },
+    });
+
+    const saved = recordTurn({
+      conversationId,
+      userMessage: cleanMessage,
+      aiReply: aiTurn.reply,
+      correction: aiTurn.correction,
+      newInteractionId: aiTurn.interactionId,
+      suggestedTitle: aiTurn.suggestedTitle,
+    });
+
+    writeEvent({
+      type: 'done',
+      payload: {
+        conversation: saved.conversation,
+        conversations: listConversations(),
+        settings: saved.settings,
+        stats: getDashboardStats(),
+        vocabulary: listVocabulary(),
+        latestCorrection: aiTurn.correction,
+        modelUsed: aiTurn.modelUsed,
+        mode: aiTurn.mode,
+      },
+    });
+    res.end();
+  } catch (err) {
+    console.error('Chat stream error:', err);
+    const status =
+      err?.statusCode ||
+      err?.status ||
+      (String(err?.message || '').includes('429') ? 429 : 500);
+
+    let friendlyMessage =
+      err?.message || 'Unable to reach Gemini AI right now. Please try again.';
+    if (
+      String(friendlyMessage).includes('API_KEY_INVALID') ||
+      String(friendlyMessage).includes('API key not valid')
+    ) {
+      friendlyMessage =
+        'Your Gemini API key appears invalid. Please check GEMINI_API_KEY in Settings or your .env file.';
+    } else if (status === 429) {
+      friendlyMessage =
+        'Gemini API rate limit reached. Please wait a few seconds and send your message again.';
+    }
+
+    writeEvent({
+      type: 'error',
+      error: friendlyMessage,
+      code: err?.code || 'GEMINI_API_ERROR',
+      status,
+    });
+    res.end();
+  }
+});
+
 // Gemini TTS & Audio Transcription
 app.post('/api/tts', async (req, res) => {
   try {

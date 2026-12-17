@@ -12,7 +12,7 @@ import {
   removeConversation,
   saveGeminiApiKey,
   saveUserSettings,
-  sendChatMessage,
+  sendChatMessageStream,
 } from './api';
 import type {
   ActiveTab,
@@ -168,12 +168,69 @@ export const App: React.FC = () => {
     if (!activeConversation) return;
     setErrorBanner(null);
     setIsSending(true);
+
+    const prevConversation = activeConversation;
+    const optimisticUserId = `temp-user-${Date.now()}`;
+    const optimisticAiId = `temp-ai-${Date.now()}`;
+    const nowIso = new Date().toISOString();
+
+    // Immediately show the user's message bubble (zero UI lag)
+    setActiveConversation({
+      ...prevConversation,
+      messages: [
+        ...prevConversation.messages,
+        {
+          id: optimisticUserId,
+          conversationId: prevConversation.id,
+          role: 'user',
+          content: text,
+          correction: null,
+          createdAt: nowIso,
+        },
+      ],
+    });
+
     try {
-      const res = await sendChatMessage(activeConversation.id, text, {
-        scenarioId: activeConversation.scenarioId,
-        title: activeConversation.title,
-        history: activeConversation.messages.slice(-12),
-      });
+      let streamedText = '';
+      const res = await sendChatMessageStream(
+        prevConversation.id,
+        text,
+        {
+          scenarioId: prevConversation.scenarioId,
+          title: prevConversation.title,
+          history: prevConversation.messages.slice(-8),
+        },
+        (chunk) => {
+          streamedText += chunk;
+          setActiveConversation((curr) => {
+            if (!curr || curr.id !== prevConversation.id) return curr;
+            const hasAi = curr.messages.some((m) => m.id === optimisticAiId);
+            if (!hasAi) {
+              return {
+                ...curr,
+                messages: [
+                  ...curr.messages,
+                  {
+                    id: optimisticAiId,
+                    conversationId: curr.id,
+                    role: 'assistant',
+                    content: streamedText,
+                    correction: null,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+              };
+            }
+            return {
+              ...curr,
+              messages: curr.messages.map((m) =>
+                m.id === optimisticAiId ? { ...m, content: streamedText } : m
+              ),
+            };
+          });
+        }
+      );
+
       setActiveConversation(res.conversation);
       setConversations(res.conversations);
       setSettings(res.settings);
@@ -193,6 +250,8 @@ export const App: React.FC = () => {
         }
       }
     } catch (err: any) {
+      // Roll back optimistic message cleanly so the user can retry
+      setActiveConversation(prevConversation);
       const code =
         err instanceof ApiRequestError ? err.code : 'GEMINI_API_ERROR';
       setErrorBanner({
