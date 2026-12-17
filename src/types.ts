@@ -9,6 +9,12 @@ export interface VocabularySuggestion {
   example: string;
 }
 
+export interface HelpingVerbTranslation {
+  verb: string;
+  usage: string;
+  hindiMeaning: string;
+}
+
 export interface CorrectionData {
   hasMistake: boolean;
   originalSentence: string;
@@ -19,6 +25,7 @@ export interface CorrectionData {
   naturalEnglish: string;
   assessedLevelScore?: number;
   newVocabulary: VocabularySuggestion[];
+  helpingVerbs?: HelpingVerbTranslation[];
 }
 
 export interface ChatMessage {

@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Languages,
   Lightbulb,
   Star,
   Volume2,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, CorrectionData } from '../types';
 import { computeSentenceDiff } from '../utils/wordDiff';
+import { extractHelpingVerbs } from '../utils/helpingVerbs';
 import { DiffSentence } from './ui/Primitives';
 
 interface CorrectionPanelProps {
@@ -59,6 +61,17 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
   const diff = useMemo(() => {
     if (!correction) return null;
     return computeSentenceDiff(
+      correction.originalSentence,
+      correction.correctedSentence
+    );
+  }, [correction]);
+
+  const helpingVerbsList = useMemo(() => {
+    if (!correction) return [];
+    if (correction.helpingVerbs && correction.helpingVerbs.length > 0) {
+      return correction.helpingVerbs;
+    }
+    return extractHelpingVerbs(
       correction.originalSentence,
       correction.correctedSentence
     );
@@ -213,8 +226,8 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
           </div>
         </div>
 
-        {/* Bottom 3-Column Row: Explanation | Natural English | Vocabulary */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:divide-x divide-[var(--border-default)] pt-0.5">
+        {/* Bottom 4-Column Row: Explanation | Natural English | Vocabulary | Helping Verbs */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 lg:divide-x divide-[var(--border-default)] pt-0.5">
           {/* Col 1: Explanation */}
           <div className="space-y-1 pr-1">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
@@ -231,7 +244,7 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
           </div>
 
           {/* Col 2: Natural English */}
-          <div className="space-y-1 md:pl-3 pr-1">
+          <div className="space-y-1 lg:pl-3 pr-1">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
                 <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
@@ -252,7 +265,7 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
           </div>
 
           {/* Col 3: Vocabulary */}
-          <div className="space-y-1 md:pl-3">
+          <div className="space-y-1 lg:pl-3 pr-1">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
               <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
               <span>Vocabulary</span>
@@ -269,6 +282,27 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
                       ({formatCompactHindi(v.hindiMeaning)})
                     </span>
                   ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Col 4: Helping Verbs (Hindi Translation) */}
+          <div className="space-y-1 lg:pl-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+              <Languages className="w-3.5 h-3.5 text-[#20c997]" />
+              <span>Helping Verbs</span>
+            </div>
+            <div className="space-y-0.5 text-xs text-[var(--text-secondary)]">
+              {helpingVerbsList.slice(0, 2).map((hv, i) => (
+                <div key={`${hv.verb}-${i}`} className="truncate">
+                  <span className="font-semibold text-[#34d399]">
+                    {hv.verb}
+                  </span>
+                  <span className="hindi-text text-[var(--text-muted)]">
+                    {' '}
+                    ({formatCompactHindi(hv.hindiMeaning)})
+                  </span>
                 </div>
               ))}
             </div>
@@ -303,6 +337,24 @@ export const CorrectionPanel: React.FC<CorrectionPanelProps> = ({
                   {correction.grammarCategory}
                 </span>
               </div>
+              {helpingVerbsList.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {helpingVerbsList.map((hv, idx) => (
+                    <div
+                      key={`${hv.verb}-detail-${idx}`}
+                      className="rounded-lg px-2.5 py-1.5 bg-[var(--correction-box-bg)] border border-[var(--border-subtle)] text-xs flex items-center gap-2"
+                    >
+                      <span className="font-bold text-[#34d399]">{hv.verb}</span>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        ({hv.usage})
+                      </span>
+                      <span className="hindi-text text-[var(--text-primary)] font-medium">
+                        → {hv.hindiMeaning}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {correction.newVocabulary &&
               correction.newVocabulary.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

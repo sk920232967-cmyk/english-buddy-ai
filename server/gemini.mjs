@@ -106,6 +106,26 @@ const TURN_JSON_SCHEMA = {
             ],
           },
         },
+        helpingVerbs: {
+          type: 'array',
+          description:
+            '1 to 3 helping/auxiliary/modal verbs relevant to the sentence (e.g. did, do, does, is, am, are, was, were, have, has, had, will, can, should) with their tense/usage and Hindi translation.',
+          items: {
+            type: 'object',
+            properties: {
+              verb: { type: 'string' },
+              usage: {
+                type: 'string',
+                description: 'Short tense/grammar label, e.g. "Past simple" or "Present (with I)".',
+              },
+              hindiMeaning: {
+                type: 'string',
+                description: 'Clear Hindi translation in Devanagari, e.g. "किया / था" or "हूँ".',
+              },
+            },
+            required: ['verb', 'usage', 'hindiMeaning'],
+          },
+        },
       },
       required: [
         'hasMistake',
@@ -117,6 +137,7 @@ const TURN_JSON_SCHEMA = {
         'naturalEnglish',
         'assessedLevelScore',
         'newVocabulary',
+        'helpingVerbs',
       ],
     },
   },
@@ -213,7 +234,8 @@ CRITICAL DUAL-RESPONSIBILITY RULES:
    - If the user wrote in Hinglish or Hindi (e.g., "iska matlab hindi me batao"), set "hasMistake": true, "grammarCategory": "Word Choice", and show in "correctedSentence" and "naturalEnglish" how to express that exact request naturally in English (e.g., "Could you tell me what this means in Hindi?"), with a warm, encouraging note in "explanation".
    - If there is ANY mistake in an English sentence, set "hasMistake": true, provide the accurate "correctedSentence" (keeping close to their sentence so word-by-word diffs highlight cleanly), categorize it in "grammarCategory", explain the mistake briefly in simple English in "explanation", and provide a native-sounding version in "naturalEnglish".
    - If the user's English is already grammatically correct and natural, set "hasMistake": false, "grammarCategory": "None", "severity": "none", praise them warmly in "explanation", and still offer an alternative native expression in "naturalEnglish".
-   - Always include 2-3 useful words in "newVocabulary" with simple English definitions and accurate Hindi meanings (Devanagari + Roman Hindi transliteration).`;
+   - Always include 2-3 useful words in "newVocabulary" with simple English definitions and accurate Hindi meanings (Devanagari + Roman Hindi transliteration).
+   - Always include 1-3 helping/auxiliary/modal verbs in "helpingVerbs" (such as did, do, does, is, am, are, was, were, has, have, had, will, can, should) from the user's or corrected sentence (or the key tense helper like "did" for past tense) with their Hindi translation.`;
 }
 
 function formatConversationHistoryFallback(messages, latestUserMessage) {
