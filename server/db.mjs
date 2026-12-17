@@ -582,6 +582,65 @@ export function getConversationWithMessages(conversationId) {
   };
 }
 
+/**
+ * Ensures a conversation exists in the local SQLite store (critical for
+ * stateless serverless containers where /tmp resets on cold starts).
+ */
+export function ensureConversationExists({
+  conversationId,
+  scenarioId = 'free-talk',
+  title,
+  history = [],
+}) {
+  const existing = getConversationWithMessages(conversationId);
+  if (existing) return existing;
+
+  const scenario =
+    PRACTICE_SCENARIOS.find((s) => s.id === scenarioId) || PRACTICE_SCENARIOS[0];
+  const settings = getSettings();
+  const nowIso = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO conversations (
+      id, title, scenario_id, topic_label, cefr_level,
+      gemini_interaction_id, message_count, mistake_count, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)
+  `).run(
+    conversationId,
+    title || scenario.title,
+    scenario.id,
+    scenario.title,
+    settings.cefr_level,
+    Array.isArray(history) && history.length > 0 ? history.length : 1,
+    nowIso,
+    nowIso
+  );
+
+  if (Array.isArray(history) && history.length > 0) {
+    history.forEach((m, idx) => {
+      const ts = new Date(Date.now() - (history.length - idx) * 1000).toISOString();
+      db.prepare(`
+        INSERT INTO messages (id, conversation_id, role, content, correction_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(
+        m.id || crypto.randomUUID(),
+        conversationId,
+        m.role === 'user' ? 'user' : 'assistant',
+        String(m.content || ''),
+        m.correction ? JSON.stringify(m.correction) : null,
+        m.createdAt || ts
+      );
+    });
+  } else {
+    db.prepare(`
+      INSERT INTO messages (id, conversation_id, role, content, correction_json, created_at)
+      VALUES (?, ?, 'assistant', ?, NULL, ?)
+    `).run(crypto.randomUUID(), conversationId, scenario.openingGreeting, nowIso);
+  }
+
+  return getConversationWithMessages(conversationId);
+}
+
 export function clearConversationMessages(conversationId) {
   const conv = db
     .prepare('SELECT * FROM conversations WHERE id = ?')

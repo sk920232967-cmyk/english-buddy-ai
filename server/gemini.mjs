@@ -281,6 +281,8 @@ export async function generatePartnerTurn({
 
   const client = new GoogleGenAI({ apiKey });
 
+  const thinkingLevel = model === 'gemini-3.5-flash-lite' ? 'minimal' : 'low';
+
   let interaction = null;
 
   // Attempt stateful multi-turn via previous_interaction_id first if available
@@ -292,7 +294,7 @@ export async function generatePartnerTurn({
         previous_interaction_id: conversation.geminiInteractionId,
         input: userMessage,
         generation_config: {
-          thinking_level: 'low',
+          thinking_level: thinkingLevel,
         },
         response_format: {
           type: 'text',
@@ -321,7 +323,7 @@ export async function generatePartnerTurn({
       system_instruction: systemInstruction,
       input: promptWithContext,
       generation_config: {
-        thinking_level: 'low',
+        thinking_level: thinkingLevel,
       },
       response_format: {
         type: 'text',

@@ -47,7 +47,18 @@ export function fetchBootstrap(): Promise<BootstrapPayload> {
 
 export function sendChatMessage(
   conversationId: string,
-  message: string
+  message: string,
+  context?: {
+    scenarioId?: string;
+    title?: string;
+    history?: {
+      id: string;
+      role: 'user' | 'assistant';
+      content: string;
+      correction: CorrectionData | null;
+      createdAt: string;
+    }[];
+  }
 ): Promise<{
   conversation: ConversationDetail;
   conversations: ConversationSummary[];
@@ -60,7 +71,13 @@ export function sendChatMessage(
 }> {
   return requestJson('/api/chat', {
     method: 'POST',
-    body: JSON.stringify({ conversationId, message }),
+    body: JSON.stringify({
+      conversationId,
+      message,
+      scenarioId: context?.scenarioId,
+      title: context?.title,
+      history: context?.history,
+    }),
   });
 }
 

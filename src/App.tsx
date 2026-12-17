@@ -169,7 +169,11 @@ export const App: React.FC = () => {
     setErrorBanner(null);
     setIsSending(true);
     try {
-      const res = await sendChatMessage(activeConversation.id, text);
+      const res = await sendChatMessage(activeConversation.id, text, {
+        scenarioId: activeConversation.scenarioId,
+        title: activeConversation.title,
+        history: activeConversation.messages.slice(-12),
+      });
       setActiveConversation(res.conversation);
       setConversations(res.conversations);
       setSettings(res.settings);

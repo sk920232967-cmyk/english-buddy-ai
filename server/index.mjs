@@ -10,6 +10,7 @@ import {
   updateSettings,
   listConversations,
   getConversationWithMessages,
+  ensureConversationExists,
   createNewConversation,
   clearConversationMessages,
   deleteConversation,
@@ -158,16 +159,18 @@ app.delete('/api/conversations/:id', (req, res) => {
 // Main Chat + Live Grammar Correction Turn
 app.post('/api/chat', async (req, res) => {
   try {
-    const { conversationId, message } = req.body || {};
+    const { conversationId, message, scenarioId, title, history } = req.body || {};
     if (!conversationId || !message || !String(message).trim()) {
       return res.status(400).json({ error: 'Please enter a message to send.' });
     }
 
     const cleanMessage = String(message).trim();
-    const conversation = getConversationWithMessages(conversationId);
-    if (!conversation) {
-      return res.status(404).json({ error: 'Conversation not found.' });
-    }
+    const conversation = ensureConversationExists({
+      conversationId,
+      scenarioId,
+      title,
+      history,
+    });
 
     const settings = getSettings();
     const aiTurn = await generatePartnerTurn({
